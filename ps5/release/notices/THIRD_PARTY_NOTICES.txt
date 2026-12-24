@@ -43,12 +43,12 @@ Mesa RADV | f10c4bac9b71c45a4c794ecc3c227eb6f6a56361 https://github.com/bizkut/p
   | MESA.txt and MESA-LINUX-SYSCALL.txt contain the pinned Mesa licence catalogue, not all copyright notices;
     see SOURCE.txt
 zlib in RADV and FreeType | RADV 1.3.1 https://zlib.net; FreeType bundled zlib | zlib | yes | ZLIB.txt; RADV archive linked whole
-PS5 payload SDK fork/platform and CRT | fdb2763789a50a4fcc9a98dcae13f5e336c6a1ee
-  https://github.com/bizkut/ps5-forever-sdk; upstream v0.42 https://github.com/ps5-payload-dev/sdk
+PS5 payload SDK fork/platform and CRT | 0c4bfc472926571b39e905e4e6bbf73fff9c86e9
+  https://github.com/bizkut/ps5-forever-sdk; upstream v0.50 https://github.com/ps5-payload-dev/sdk
   | fork GPL-3.0-or-later, other components require individual audit | unclear pending source and notices audit
   | PS5-PAYLOAD-SDK.txt; public fork additions in include, platform, libc, crt and sce_stubs
-SDK libc++, libc++abi, libunwind | v0.42 recipe builds LLVM 18.1.8
-  https://github.com/ps5-payload-dev/sdk/blob/4eb701204fc3f8d31e84cf8ca272974e2be9c867/libcxx.sh
+SDK libc++, libc++abi, libunwind | v0.50 recipe builds LLVM 18.1.8
+  https://github.com/ps5-payload-dev/sdk/blob/4122b714c7e7a9449d403812b9d640bf7a55af3f/libcxx.sh
   | LLVM release licence | yes for identified terms | LLVM.txt; prebuilt archive provenance not independently verified
 Host compiler-rt builtins | Ubuntu libclang-rt-18-dev 1:18.1.3-1ubuntu1;
   source package llvm-toolchain-18 1:18.1.3-1ubuntu1
@@ -59,7 +59,7 @@ FFmpeg | 7.0.1 https://ffmpeg.org/releases/ffmpeg-7.0.1.tar.xz
   | FFMPEG-LGPL3.txt, MIHAWKGEN.txt; built from pinned source by ps5/tools/setup-ffmpeg.sh, without external libraries
 nlohmann json | 3.12.0 vendored in nstool https://github.com/nlohmann/json/blob/v3.12.0/LICENSE.MIT
   | MIT | yes | NLOHMANN-JSON.txt
-System modules and SCE stubs | system-provided; SDK v0.42/fork stubs | not established | unclear | do not assume right to redistribute system modules
+System modules and SCE stubs | system-provided; SDK v0.50/fork stubs | not established | unclear | do not assume right to redistribute system modules
 
 FFmpeg is built with --enable-version3, without --enable-gpl or external
 library autodetection. LGPL-3 permits conveying the library under GPL-3 terms

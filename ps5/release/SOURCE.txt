@@ -20,19 +20,19 @@ ps5/storagebroker/Makefile. These scripts depend on separately supplied pinned
 inputs; availability of source and recipes does not prove byte-for-byte provenance.
 
 External inputs, exact revisions and local changes:
-* PS5 payload SDK: https://github.com/ps5-payload-dev/sdk tag v0.42 release
-  archive SHA-256 8cfbc7cd5811e719eb4f0c47eea668d3dc7b40bc8ab11c4a5031d40c23ec02da;
+* PS5 payload SDK: https://github.com/ps5-payload-dev/sdk tag v0.50 release
+  archive SHA-256 2993a69e52fea04a32bf1753318fc60b3f918ab635bdf946870e7d1849557bb2;
   fork https://github.com/bizkut/ps5-forever-sdk commit
-  fdb2763789a50a4fcc9a98dcae13f5e336c6a1ee. Its platform/tools/setup-sdk.sh
+  0c4bfc472926571b39e905e4e6bbf73fff9c86e9. Its platform/tools/setup-sdk.sh
   installs fork host/bin wrappers, include, platform, libc, crt and sce_stubs
   over the release archive. Public source and build recipes are available:
-  https://github.com/ps5-payload-dev/sdk/tree/4eb701204fc3f8d31e84cf8ca272974e2be9c867
-  https://github.com/ps5-payload-dev/sdk/blob/4eb701204fc3f8d31e84cf8ca272974e2be9c867/libcxx.sh
-  https://github.com/ps5-payload-dev/sdk/blob/4eb701204fc3f8d31e84cf8ca272974e2be9c867/.github/workflows/ubuntu-latest.yml
-  The v0.42 tag points to 4eb701204fc3f8d31e84cf8ca272974e2be9c867.
+  https://github.com/ps5-payload-dev/sdk/tree/4122b714c7e7a9449d403812b9d640bf7a55af3f
+  https://github.com/ps5-payload-dev/sdk/blob/4122b714c7e7a9449d403812b9d640bf7a55af3f/libcxx.sh
+  https://github.com/ps5-payload-dev/sdk/blob/4122b714c7e7a9449d403812b9d640bf7a55af3f/.github/workflows/ubuntu-latest.yml
+  The v0.50 tag points to 4122b714c7e7a9449d403812b9d640bf7a55af3f.
   The release workflow runs libcxx.sh, which builds libc++, libc++abi and
   libunwind from LLVM 18.1.8. The fork and its additions are publicly available
-  at https://github.com/bizkut/ps5-forever-sdk/tree/fdb2763789a50a4fcc9a98dcae13f5e336c6a1ee
+  at https://github.com/bizkut/ps5-forever-sdk/tree/0c4bfc472926571b39e905e4e6bbf73fff9c86e9
   including platform/tools/setup-sdk.sh. Source and recipe availability is
   resolved; byte-for-byte provenance of the downloaded archive is not proven.
   The separately linked host compiler-rt builtins are from Ubuntu
@@ -106,8 +106,8 @@ FFmpeg and FreeType are built from pinned upstream sources by the in-repository
 setup-ffmpeg.sh and setup-fontlibs.sh scripts, respectively. FreeType uses its
 bundled zlib. The host compiler-rt package and its source are identified above.
 The PS5 payload SDK runtime source and build workflow are public at upstream
-commit 4eb701204fc3f8d31e84cf8ca272974e2be9c867 and the public fork commit
-fdb2763789a50a4fcc9a98dcae13f5e336c6a1ee, as linked above.
+commit 4122b714c7e7a9449d403812b9d640bf7a55af3f and the public fork commit
+0c4bfc472926571b39e905e4e6bbf73fff9c86e9, as linked above.
 RADV uses pinned Mesa f10c4bac9b71c45a4c794ecc3c227eb6f6a56361 and public
 patches at bizkut/ps5-forever commit a5f0b29e31153afa13d6462481fb651cfaac650a;
 notices/MESA.txt contains the licence catalogue, not all copyright notices.

@@ -26,6 +26,11 @@
 #include <unistd.h>
 #ifdef __PROSPERO__
 #include <ps5/klog.h>
+#include <sys/uio.h>
+#include <sys/syscall.h>
+/* Provided by the payload CRT (same mechanism klog uses): raw FreeBSD syscall,
+ * returns 0 on success and -1 with errno set on failure. */
+extern long __crt_syscall(long sysno, ...);
 #endif
 
 static int root_fd;
@@ -698,6 +703,7 @@ done:
     return NULL;
 }
 /* Establish the root without following either fixed ancestor. */
+static int g_open_quiet = 0; /* set during startup retries to avoid log spam */
 static int open_root(void)
 {
 #ifdef SB_HOST_TEST
@@ -705,16 +711,23 @@ static int open_root(void)
     return open(SB_ROOT, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
 #else
     int data = open("/data", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC), root;
-    if (data < 0) { say("open /data failed: errno=%d", errno); return -1; }
-    if (mkdirat(data, "savagewind", 0777) && errno != EEXIST) {
-        int error = errno;
-        say("mkdirat savagewind failed: errno=%d", error);
-        close(data); errno = error; return -1;
-    }
+    if (data < 0) { if (!g_open_quiet) say("open /data failed: errno=%d", errno); return -1; }
+    /* The data folder already exists on a set-up console (0777). On 13.60 the
+     * kernel rejects mkdirat on it with errno=3 even though the folder is
+     * there, which blocked the stock path. Open it directly first; only create
+     * it if it is genuinely missing (ENOENT). */
     root = openat(data, "savagewind", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (root < 0 && errno == ENOENT) {
+        if (mkdirat(data, "savagewind", 0777) && errno != EEXIST) {
+            int error = errno;
+            if (!g_open_quiet) say("mkdirat savagewind failed: errno=%d", error);
+            close(data); errno = error; return -1;
+        }
+        root = openat(data, "savagewind", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    }
     if (root < 0) {
         int error = errno;
-        say("openat savagewind failed: errno=%d", error);
+        if (!g_open_quiet) say("openat savagewind failed: errno=%d", error);
         close(data); errno = error; return -1;
     }
     close(data);
@@ -781,13 +794,104 @@ static int refresh_root(void)
     say("data folder replaced; serving the new one");
     return 0;
 }
+#ifdef __PROSPERO__
+/* Firmware/jailbreak setups where ShellCore does not expose the real /data
+ * inside the game sandbox (seen on 13.60 with Kstuff-NG) leave the title unable
+ * to read /data/savagewind: the token, romfs and settings all fail with
+ * ENOENT, so sb_startup() times out and the title reports error 60. The broker
+ * runs escaped (euid 0) and CAN see both the real /data and /mnt/sandbox, so it
+ * nullfs-mounts the real data root into the title's sandbox, which makes the
+ * sandboxed game read /data/savagewind directly, exactly as it does on 5.50.
+ *
+ * This is best-effort and self-contained: if the mount is already present, if
+ * no live sandbox is found, or if the kernel refuses the mount, it logs the
+ * reason and returns, leaving the title to behave exactly as before. Reverting
+ * is just swapping the stock storagebroker.elf back and rebooting. */
+#define SANDBOX_TITLE_ID "PPSA90212"
+static void mount_data_into_title_sandbox(void)
+{
+    const char *tid = SANDBOX_TITLE_ID;
+    size_t tlen = strlen(tid);
+    DIR *dir = opendir("/mnt/sandbox");
+    if (!dir) { say("sandbox-mount: cannot open /mnt/sandbox: errno=%d", errno); return; }
+
+    char sandbox[256] = {0};
+    struct dirent *entry;
+    int matches = 0;
+    while ((entry = readdir(dir))) {
+        if (strncmp(entry->d_name, tid, tlen) != 0) continue;
+        if (entry->d_name[tlen] != '_') continue;      /* dirs are <TITLEID>_<N> */
+        char app0[320];
+        struct stat st;
+        snprintf(app0, sizeof app0, "/mnt/sandbox/%s/app0", entry->d_name);
+        if (stat(app0, &st) != 0 || !S_ISDIR(st.st_mode)) continue; /* live sandbox has app0 */
+        snprintf(sandbox, sizeof sandbox, "/mnt/sandbox/%s", entry->d_name);
+        matches++;
+    }
+    closedir(dir);
+
+    if (!matches) { say("sandbox-mount: no live %s sandbox under /mnt/sandbox", tid); return; }
+    if (matches > 1) say("sandbox-mount: %d %s sandboxes present; using %s", matches, tid, sandbox);
+
+    char target[320];
+    snprintf(target, sizeof target, "%s%s", sandbox, SB_ROOT); /* /mnt/sandbox/<id>/data/savagewind */
+
+    char probe[384];
+    struct stat st;
+    snprintf(probe, sizeof probe, "%s/%s", target, SB_TOKEN_NAME);
+    if (stat(probe, &st) == 0) { say("sandbox-mount: %s already visible to the title", target); return; }
+
+    char parent[320];
+    snprintf(parent, sizeof parent, "%s/data", sandbox);
+    mkdir(parent, 0777);                                   /* harmless if it exists */
+    if (mkdir(target, 0777) != 0 && errno != EEXIST) {
+        say("sandbox-mount: cannot create mountpoint %s: errno=%d", target, errno);
+        return;
+    }
+
+    struct iovec iov[6];
+    iov[0].iov_base = (void *)"fstype"; iov[0].iov_len = 7;
+    iov[1].iov_base = (void *)"nullfs"; iov[1].iov_len = 7;
+    iov[2].iov_base = (void *)"from";   iov[2].iov_len = 5;
+    iov[3].iov_base = (void *)SB_ROOT;  iov[3].iov_len = strlen(SB_ROOT) + 1;
+    iov[4].iov_base = (void *)"fspath"; iov[4].iov_len = 7;
+    iov[5].iov_base = (void *)target;   iov[5].iov_len = strlen(target) + 1;
+
+    if (__crt_syscall(SYS_nmount, iov, (unsigned)6, 0) != 0)
+        say("sandbox-mount: nmount nullfs %s -> %s failed: errno=%d", SB_ROOT, target, errno);
+    else
+        say("sandbox-mount: mounted %s into %s", SB_ROOT, target);
+}
+#endif
+
 int main(void)
 {
     struct sockaddr_in address = {0};
     int listener, one = 1, attempt;
     umask(0);
-    root_fd = open_root();
-    if (root_fd < 0) { say("cannot open %s: errno=%d", SB_ROOT, errno); return 1; }
+    /* open_root can fail transiently right at game launch (seen as
+     * "mkdirat savagewind failed: errno=3" on 13.60): the data path is not
+     * ready for the escaped process yet. The stock broker gives up and exits,
+     * which shows as error 60. Retry for a few seconds so startup is reliable;
+     * the title keeps retrying its connection for ~10 s, so this stays within
+     * its window. */
+    for (int open_attempt = 0; ; ++open_attempt) {
+        g_open_quiet = (open_attempt != 0);      /* log only the first failure */
+        root_fd = open_root();
+        if (root_fd >= 0) {
+            if (open_attempt) say("root ready after %d retries", open_attempt);
+            break;
+        }
+        if (open_attempt == 0)
+            say("open_root not ready yet (errno=%d); retrying up to ~6s", errno);
+        if (open_attempt >= 40) {
+            g_open_quiet = 0;
+            say("cannot open %s after %d retries: errno=%d", SB_ROOT, open_attempt, errno);
+            return 1;
+        }
+        usleep(150000); /* 150 ms × 40 ≈ 6 s */
+    }
+    g_open_quiet = 0;
     {
         struct stat root_stat;
         if (fstat(root_fd, &root_stat) ||
@@ -833,6 +937,9 @@ int main(void)
     }
     say("listening on 127.0.0.1:%d for %s version=%u uid=%u euid=%u", SB_PORT, SB_ROOT, SB_VERSION,
         (unsigned)getuid(), (unsigned)geteuid());
+#ifdef __PROSPERO__
+    mount_data_into_title_sandbox();
+#endif
     {
         int mode = -1;
         (void)read_video_mode(&mode);
