@@ -26,6 +26,69 @@
 #include <unistd.h>
 #ifdef __PROSPERO__
 #include <ps5/klog.h>
+#include <sys/syscall.h>
+
+/* The upstream payload SDK's libc.a issues these system calls without checking the carry flag: a failure returns
+ * the positive error number and leaves errno alone (EEXIST from mkdirat, or ENOENT from openat taken for an fd).
+ * The pinned SDK fork fixes its libc; these wrappers give the same results with either SDK. */
+static inline long sb_syscall4(long number, long a, long b, long c, long d)
+{
+    register long r10 __asm__("r10") = d;
+    unsigned char failed;
+    __asm__ volatile("syscall\n\tsetc %[failed]"
+                     : "+a"(number), [failed] "=&q"(failed), "+d"(c), "+r"(r10)
+                     : "D"(a), "S"(b)
+                     : "rcx", "r8", "r9", "r11", "cc", "memory");
+    if (failed) { errno = (int)number; return -1; }
+    return number;
+}
+static inline int sb_openat(int dir, const char *path, int flags, ...)
+{
+    int mode = 0;
+    if (flags & O_CREAT) {
+        va_list ap;
+        va_start(ap, flags);
+        mode = va_arg(ap, int);
+        va_end(ap);
+    }
+    return (int)sb_syscall4(SYS_openat, dir, (long)path, flags, mode);
+}
+static inline int sb_mkdirat(int dir, const char *path, mode_t mode)
+{
+    return (int)sb_syscall4(SYS_mkdirat, dir, (long)path, mode, 0);
+}
+static inline int sb_fstatat(int dir, const char *path, struct stat *st, int flags)
+{
+    return (int)sb_syscall4(SYS_fstatat, dir, (long)path, (long)st, flags);
+}
+static inline int sb_lstat(const char *path, struct stat *st)
+{
+    return sb_fstatat(AT_FDCWD, path, st, AT_SYMLINK_NOFOLLOW);
+}
+static inline int sb_renameat(int from_dir, const char *from, int to_dir, const char *to)
+{
+    return (int)sb_syscall4(SYS_renameat, from_dir, (long)from, to_dir, (long)to);
+}
+static inline int sb_unlinkat(int dir, const char *path, int flags)
+{
+    return (int)sb_syscall4(SYS_unlinkat, dir, (long)path, flags, 0);
+}
+static inline int sb_dup(int fd)
+{
+    return (int)sb_syscall4(SYS_dup, fd, 0, 0, 0);
+}
+static inline int sb_fchown(int fd, uid_t uid, gid_t gid)
+{
+    return (int)sb_syscall4(SYS_fchown, fd, uid, gid, 0);
+}
+#define openat sb_openat
+#define mkdirat sb_mkdirat
+#define fstatat sb_fstatat
+#define lstat sb_lstat
+#define renameat sb_renameat
+#define unlinkat sb_unlinkat
+#define dup sb_dup
+#define fchown sb_fchown
 #endif
 
 static int root_fd;
